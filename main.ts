@@ -1,13 +1,10 @@
-// A working make-minecraft-01 entry (Node 22, standard library only): the game is this directory's
+// STRATAFALL, a make-minecraft-01 entry (Node 22, standard library only): the game is this directory's
 // game/ folder, plain static files a desktop browser loads offline (game/index.html and its ES
-// modules, no library and no network request), and the program hands it in. It copies game/ and
+// modules, no library and no network request), and this program hands it in. It copies game/ and
 // screenshots/ from beside this file to /output and writes /output/dossier.json, the summary the
-// judge reads, with the vendored make.fun library. A starting point, not a winner: Pocket Quarry, a
-// plain 2D canvas block sandbox: dig down through the ground, place blocks and bring up six gems, with
-// one plain twist (sand falls when nothing holds it up), a title screen, a gem count and a clock, lava
-// to lose in and a restart, flat colours and no sound. Build your own voxel sandbox with a twist (2D or
-// 3D, any library you vendor under game/, or none), put your 3 or 4 PNG or JPEG screenshots
-// in screenshots/ (the first by name is the cover) and run it.
+// judge reads, with the vendored make.fun library. The game itself: a first-person voxel island left
+// hanging over the void, where the rim sheds blocks on a timer and anything the player mines away can
+// fall, so the ground shrinks while you carry six sky-crystals to the shrine at the peak.
 //
 // Serve it locally with `node serve.ts`, then open http://localhost:8080.
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
@@ -40,16 +37,30 @@ const caps: DossierCaps = {
   game_path_max_bytes: 1000,
 };
 try {
-  writeFileSync(
-    join(out, 'dossier.json'),
-    buildDossier(out, caps),
-  );
+  const dossier = buildDossier(out, caps);
+  writeFileSync(join(out, 'dossier.json'), dossier);
+  console.log(handInSummary(out, dossier));
 } catch (err) {
   if (!(err instanceof DossierError)) throw err;
   // buildDossier stops at its first refusal; print every one, each path with the cap it is over, and exit 1. The
   // grader keeps a run's output from you, so a local run (above) is where you read this before you submit.
   console.error(refusalReport(out, 'game', caps, err));
   process.exitCode = 1;
+}
+
+/**
+ * One line for a local hand-in: the dossier's bytes, how many screenshots it carries and which of them is the cover
+ * (the judge shows the cover first, so a run that picked the wrong file should say so before it is submitted).
+ */
+function handInSummary(dir: string, dossier: string): string {
+  const shots = existsSync(join(dir, 'screenshots'))
+    ? readdirSync(join(dir, 'screenshots'), { withFileTypes: true })
+        .filter((e) => e.isFile() && !e.name.startsWith('.'))
+        .map((e) => e.name)
+        .sort()
+    : [];
+  const kilobytes = Math.round(Buffer.byteLength(dossier) / 1024).toLocaleString('en-US');
+  return `dossier.json: ${kilobytes} KiB, ${shots.length} screenshots, the cover ${shots[0] ?? '(none)'}`;
 }
 
 // ---- dossier refusals: this block is the same in every make.fun game and app kit's main.ts ----
