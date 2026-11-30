@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>STRATAFALL</title>
+<style>
+  :root {
+    --ink: #0b1220;
+    --panel: rgba(9, 15, 27, 0.9);
+    --line: rgba(226, 238, 250, 0.16);
+    --paper: #eef4fb;
+    --muted: #a9bacd;
+    --crystal: #7de8d8;
+    --amber: #edc46a;
+    --danger: #ef7d6b;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    height: 100%;
+    overflow: hidden;
+    background: #0b1220;
+    color: var(--paper);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+    user-select: none;
+  }
+  #stage { position: fixed; inset: 0; }
+  #game { width: 100%; height: 100%; display: block; cursor: crosshair; }
+
+  /* A soft vignette and a thin horizon haze, drawn over the canvas. */
+  #vignette {
+    position: fixed; inset: 0; pointer-events: none;
+    background:
+      radial-gradient(120% 90% at 50% 42%, rgba(0,0,0,0) 55%, rgba(6,12,22,0.42) 100%),
+      linear-gradient(180deg, rgba(10,20,38,0.18), rgba(10,20,38,0) 28%);
+  }
+
+  /* ---------- HUD ---------- */
+  #hud { position: fixed; inset: 0; pointer-events: none; }
+  #hud.hidden { display: none; }
+  #hud-top {
+    position: absolute; top: 18px; left: 20px; right: 20px;
+    display: flex; align-items: flex-start; justify-content: space-between; gap: 24px;
+  }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 10px 14px;
+  }
+  .label {
+    font-size: 10px; letter-spacing: 0.22em; text-transform: uppercase;
+    color: var(--muted); margin-bottom: 6px;
+  }
+  #crystal-row { display: flex; align-items: center; gap: 10px; }
+  #crystal-pips { display: flex; gap: 5px; }
+  .pip {
+    width: 12px; height: 12px; transform: rotate(45deg);
+    border: 1px solid rgba(125, 232, 216, 0.65);
+    background: rgba(125, 232, 216, 0.08);
+  }
+  .pip.filled { background: var(--crystal); box-shadow: 0 0 9px rgba(125, 232, 216, 0.85); }
+  #crystal-count { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  #integrity-panel { min-width: 208px; }
+  #integrity-line { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+  #integrity-value { font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  #integrity-track {
+    margin-top: 7px; height: 7px; border-radius: 4px; overflow: hidden;
+    background: rgba(255,255,255,0.12);
+  }
+  #integrity-bar {
+    height: 100%; width: 100%;
+    background: linear-gradient(90deg, #5fd3b6, #93e6a4);
+    transition: width 180ms linear, background 300ms linear;
+  }
+  #integrity-bar.warn { background: linear-gradient(90deg, #e2a24a, #efd06a); }
+  #integrity-bar.critical { background: linear-gradient(90deg, #de6a55, #f09a6a); }
+
+  #hotbar {
+    position: absolute; bottom: 22px; left: 50%; transform: translateX(-50%);
+    display: flex; gap: 8px;
+  }
+  .slot {
+    width: 58px; height: 58px; position: relative;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 9px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .slot.selected { border-color: var(--amber); box-shadow: 0 0 0 1px rgba(237,196,106,0.55), 0 0 16px rgba(237,196,106,0.28); }
+  .slot .swatch { width: 30px; height: 30px; border-radius: 4px; box-shadow: inset 0 0 0 1px rgba(0,0,0,0.35); }
+  .slot .key {
+    position: absolute; top: 4px; left: 6px; font-size: 10px; color: var(--muted);
+  }
+  .slot .count {
+    position: absolute; bottom: 3px; right: 6px; font-size: 12px; font-weight: 700;
+    font-variant-numeric: tabular-nums; text-shadow: 0 1px 2px #000;
+  }
+  .slot.empty { opacity: 0.45; }
+
+  #crosshair {
+    position: absolute; left: 50%; top: 50%; width: 16px; height: 16px;
+    transform: translate(-50%, -50%);
+  }
+  #crosshair::before, #crosshair::after {
+    content: ""; position: absolute; background: rgba(255,255,255,0.86);
+    box-shadow: 0 0 3px rgba(0,0,0,0.6);
+  }
+  #crosshair::before { left: 7px; top: 0; width: 2px; height: 16px; }
+  #crosshair::after { top: 7px; left: 0; height: 2px; width: 16px; }
+
+  #toast {
+    position: absolute; left: 50%; top: 96px; transform: translateX(-50%);
+    font-size: 16px; font-weight: 600; letter-spacing: 0.01em;
+    padding: 8px 16px; border-radius: 999px;
+    background: rgba(9, 15, 27, 0.7); border: 1px solid var(--line);
+    opacity: 0; transition: opacity 220ms ease;
+    text-align: center; max-width: 80vw;
+  }
+  #toast.show { opacity: 1; }
+  #hint {
+    position: absolute; bottom: 92px; left: 50%; transform: translateX(-50%);
+    font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: rgba(233,242,251,0.72);
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.65);
+  }
+
+  /* ---------- Screens ---------- */
+  #overlay { position: fixed; inset: 0; display: grid; place-items: center; pointer-events: none; }
+  .screen {
+    pointer-events: auto;
+    width: min(660px, calc(100vw - 48px));
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 38px 42px 34px;
+    box-shadow: 0 30px 90px rgba(0, 0, 0, 0.55);
+    text-align: center;
+  }
+  .screen.hidden { display: none; }
+  .eyebrow {
+    margin: 0 0 10px; font-size: 11px; letter-spacing: 0.34em;
+    text-transform: uppercase; color: var(--crystal);
+  }
+  h1 {
+    margin: 0; font-size: clamp(44px, 7vw, 74px); line-height: 0.98;
+    letter-spacing: 0.14em; font-weight: 800;
+    color: #f6ecd6;
+    text-shadow: 0 0 42px rgba(237, 196, 106, 0.25);
+  }
+  h2 {
+    margin: 0 0 8px; font-size: 34px; letter-spacing: 0.08em; font-weight: 800;
+  }
+  .lede { margin: 16px auto 0; max-width: 460px; color: var(--muted); font-size: 15px; line-height: 1.55; }
+  .controls {
+    list-style: none; padding: 0; margin: 24px 0 0;
+    display: grid; grid-template-columns: 1fr 1fr; gap: 8px 26px;
+    font-size: 13px; color: #c8d6e6; text-align: left;
+  }
+  .controls li { display: flex; gap: 10px; align-items: baseline; }
+  .controls b {
+    color: var(--amber); font-weight: 700; font-size: 11px; letter-spacing: 0.1em;
+    min-width: 74px; text-transform: uppercase; white-space: nowrap;
+  }
+  .note {
+    margin: 22px auto 0; max-width: 470px; font-size: 13px; line-height: 1.55;
+    color: #c2d3e4;
+  }
+  .note em { color: var(--crystal); font-style: normal; font-weight: 600; }
+  button {
+    margin-top: 24px; pointer-events: auto;
+    font: inherit; font-weight: 800; letter-spacing: 0.16em; text-transform: uppercase;
+    font-size: 14px; padding: 14px 42px; border-radius: 8px;
+    color: #171207; background: linear-gradient(180deg, #f2d189, #dcae55);
+    border: 1px solid rgba(255,255,255,0.32); cursor: pointer;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+    transition: transform 120ms ease, filter 120ms ease;
+  }
+  button:hover { filter: brightness(1.08); transform: translateY(-1px); }
+  button:active { transform: translateY(1px); }
+  .stats {
+    margin: 20px auto 0; display: grid; grid-template-columns: repeat(3, 1fr);
+    gap: 10px; max-width: 430px;
+  }
+  .stat { background: rgba(255,255,255,0.05); border: 1px solid var(--line); border-radius: 9px; padding: 11px 8px; }
+  .stat b { display: block; font-size: 20px; font-variant-numeric: tabular-nums; }
+  .stat span { font-size: 10px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted); }
+  .reason { margin: 12px auto 0; color: #f0c2b6; font-size: 15px; max-width: 460px; }
+  .win-title { color: #fbe8b4; text-shadow: 0 0 40px rgba(237,196,106,0.4); }
+  .lose-title { color: #f3a898; }
+  .small { margin: 14px 0 0; font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: rgba(233,242,251,0.45); }
+  @media (max-width: 560px) {
+    .screen { padding: 26px 22px; }
+    .controls { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="game" aria-label="STRATAFALL: a floating voxel island that sheds blocks and falls apart"></canvas></div>
+<div id="vignette"></div>
+
+<div id="hud" class="hidden">
+  <div id="hud-top">
+    <div class="panel">
+      <div class="label">Crystals set on the shrine</div>
+      <div id="crystal-row">
+        <div id="crystal-pips"></div>
+        <div id="crystal-count">0 / 6</div>
+      </div>
+    </div>
+    <div class="panel" id="integrity-panel">
+      <div id="integrity-line">
+        <div class="label" style="margin:0">Island integrity</div>
+        <div id="integrity-value">100%</div>
+      </div>
+      <div id="integrity-track"><div id="integrity-bar"></div></div>
+    </div>
+  </div>
+  <div id="toast"></div>
+  <div id="crosshair"></div>
+  <div id="hotbar"></div>
+  <div id="hint">LMB mine · RMB place · 1-4 blocks · R restart · M mute</div>
+</div>
+
+<div id="overlay">
+  <section id="screen-title" class="screen">
+    <p class="eyebrow">a voxel sandbox in the sky</p>
+    <h1>STRATAFALL</h1>
+    <p class="lede">A small island floats over nothing. Six sky-crystals are buried in its rock, and the shrine at its peak wants them back.</p>
+    <ul class="controls">
+      <li><b>W A S D</b><span>walk (Shift to run)</span></li>
+      <li><b>Mouse</b><span>look around</span></li>
+      <li><b>Left click</b><span>mine a block</span></li>
+      <li><b>Right click</b><span>place a block, or a crystal on the shrine</span></li>
+      <li><b>1 – 4</b><span>choose a block</span></li>
+      <li><b>Space</b><span>jump</span></li>
+    </ul>
+    <p class="note">The island will not hold still. Rock cut off from the <em>Heartrock</em> falls, and the rim sheds a little every few seconds. Dig carefully, build fast, and do not let the shrine lose its footing.</p>
+    <button id="btn-start">Start</button>
+  </section>
+
+  <section id="screen-win" class="screen hidden">
+    <p class="eyebrow">six crystals · one shrine</p>
+    <h2 class="win-title">The Shrine Is Lit</h2>
+    <p class="lede">Light climbs out of the peak and the island holds — this time.</p>
+    <div class="stats">
+      <div class="stat"><b id="win-time">0:00</b><span>time</span></div>
+      <div class="stat"><b id="win-blocks">0</b><span>blocks mined</span></div>
+      <div class="stat"><b id="win-integrity">0%</b><span>island left</span></div>
+    </div>
+    <button id="btn-restart-win">Play again</button>
+    <p class="small">or press R</p>
+  </section>
+
+  <section id="screen-lose" class="screen hidden">
+    <p class="eyebrow">the sky keeps what it takes</p>
+    <h2 class="lose-title">Run Over</h2>
+    <p class="reason" id="lose-reason">You fell into the void.</p>
+    <div class="stats">
+      <div class="stat"><b id="lose-crystals">0 / 6</b><span>crystals set</span></div>
+      <div class="stat"><b id="lose-time">0:00</b><span>time</span></div>
+      <div class="stat"><b id="lose-integrity">0%</b><span>island left</span></div>
+    </div>
+    <button id="btn-restart-lose">Try again</button>
+    <p class="small">or press R</p>
+  </section>
+
+  <section id="screen-pause" class="screen hidden">
+    <p class="eyebrow">held</p>
+    <h2>Paused</h2>
+    <p class="lede">The island waits. Click below to take the mouse back.</p>
+    <button id="btn-resume">Resume</button>
+    <p class="small">or press R to start a new island</p>
+  </section>
+</div>
+
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
