@@ -1,6 +1,6 @@
 [
-  { "name": "1-rim.jpg", "query": "?shot=rim&seed=7&renderer=canvas" },
+  { "name": "1-island.jpg", "query": "?shot=island&seed=7&renderer=canvas" },
   { "name": "2-title.jpg", "query": "?shot=title&seed=7&renderer=canvas" },
-  { "name": "3-island.jpg", "query": "?shot=island&seed=7&renderer=canvas" },
+  { "name": "3-rim.jpg", "query": "?shot=rim&seed=7&renderer=canvas" },
   { "name": "4-win.jpg", "query": "?shot=win&seed=7&renderer=canvas" }
 ]
